@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evolution Lab 3D: creatures that invent their own bodies</title>
+<style>
+:root{--bg:#edf1f3;--panel:#fafcfc;--ink:#0f1a20;--mute:#5d6e78;--line:#d3dde2;--gr:#c4d0d6;--wt:#cfe6ee;--mag:#d6336c;--cy:#0b7fa3;--bone:#2b3a43;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1216;--panel:#121c22;--ink:#e6f0f4;--mute:#8aa0ab;--line:#22313a;--gr:#1e2d35;--wt:#10303c;--mag:#ff5c94;--cy:#3cc4ee;--bone:#aebfc8;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1216;--panel:#121c22;--ink:#e6f0f4;--mute:#8aa0ab;--line:#22313a;--gr:#1e2d35;--wt:#10303c;--mag:#ff5c94;--cy:#3cc4ee;--bone:#aebfc8;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(24px,4.5vw,38px);line-height:1.1;margin:0 0 6px;font-weight:750;letter-spacing:-.02em}
+.sub{color:var(--mute);margin:0 0 16px;max-width:68ch}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-bottom:10px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:0}
+.stat b{display:block;font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span{color:var(--mute);font-size:12px}
+.stage{width:100%;aspect-ratio:2.2/1;display:block;border:1px solid var(--line);border-radius:12px;background:var(--panel);touch-action:none;cursor:grab}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card h2{font-size:14px;margin:0 0 8px}
+#chart{width:100%;height:150px;display:block}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+label{display:grid;grid-template-columns:132px 1fr 48px;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin:4px 0}
+label output{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--cy)}
+.note{color:var(--mute);font-size:13px;margin:12px 0 0;max-width:82ch}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:12px;margin-top:8px}
+.legend i{display:inline-block;width:22px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+@media(max-width:720px){.stats{grid-template-columns:repeat(3,1fr)}.row{grid-template-columns:1fr}.stage{aspect-ratio:1.4/1}label{grid-template-columns:108px 1fr 44px}}
+</style></head><body><main>
+<h1>Evolution Lab 3D</h1>
+<p class="sub">Creatures live in three dimensions. Bodies, joints, muscles and brains evolve from random blobs. Fitness rewards distance first, then metabolic efficiency, stability and novel gaits. Evolved joint limits plus a hydrostatic body constraint stop the population collapsing into a straight line.</p>
+<div class="stats">
+<div class="stat"><b id="sg">0</b><span>generation</span></div>
+<div class="stat"><b id="sd">0</b><span>best distance (m)</span></div>
+<div class="stat"><b id="sv">0</b><span>top speed (m/s)</span></div>
+<div class="stat"><b id="se">0</b><span>energy per step</span></div>
+<div class="stat"><b id="sb">-</b><span>joints · muscles</span></div>
+<div class="stat"><b id="ss">1</b><span>species</span></div>
+<div class="stat"><b id="sh">-</b><span>body volume</span></div>
+</div>
+<canvas id="cv" class="stage" aria-label="3D view of the top three creatures replaying their best run"></canvas>
+<div class="row">
+<div class="card"><h2>Fitness over generations</h2><canvas id="chart"></canvas>
+<div class="legend"><span><i style="background:var(--mag)"></i>best</span><span><i style="background:var(--gr)"></i>mean</span><span><i style="background:var(--cy)"></i>raise novelty to reward diversity</span></div></div>
+<div class="card"><h2>World and evolution</h2>
+<div class="seg" id="envs"></div>
+<label>Evolution speed<input id="spd" type="range" min="1" max="5" value="3"><output></output></label>
+<label>Playback<input id="pb" type="range" min="1" max="6" value="2"><output></output></label>
+<label>Mutation rate<input id="mu" type="range" min="5" max="50" value="20"><output></output></label>
+<label>Efficiency bonus<input id="ec" type="range" min="0" max="30" value="0"><output></output></label>
+<label>Stability bonus<input id="sw" type="range" min="0" max="30" value="0"><output></output></label>
+<label>Complexity cost<input id="cp" type="range" min="0" max="20" value="0"><output></output></label>
+<label>Novelty bonus<input id="nv" type="range" min="0" max="20" value="0"><output></output></label>
+</div></div>
+<div class="row">
+<div class="card"><h2>Joint &amp; body constraints</h2>
+<label>Joint stiffness<input id="js" type="range" min="0" max="100" value="60"><output></output></label>
+<label>Joint range<input id="jr" type="range" min="50" max="160" value="115"><output></output></label>
+<label>Minimum body volume<input id="bv" type="range" min="10" max="34" value="20"><output></output></label>
+<div class="seg" style="margin:10px 0 0"><button id="pz" aria-pressed="false">Pause evolution</button><button id="rs">Start over</button></div>
+</div>
+<div class="card"><h2>How the merged system works</h2>
+<p class="note" style="margin-top:0">Every joint gets an evolved bend limit and stiffness (from the scanned design doc). Passive braces and a hydrostatic volume constraint keep a 3D body even under strong muscles. By default fitness is pure distance, so speed stays maximal. Raise the efficiency, stability, complexity or novelty sliders to blend in the document's multi-objective fitness and species sharing. A hall-of-fame champion protects the best-ever runner, so distance and speed don't regress.</p></div>
+</div>
+<p class="note">Drag the view to orbit, scroll or pinch-scroll to zoom. Magenta muscles are extending, blue ones contracting; faint ghosts are the 2nd and 3rd best. Dark discs are shadows. A red ring on a joint means its evolved limit is being pressed. Joint colour shows grip: dark joints grip, pale ones slide.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const MAXN=8,MAXE=18,NH=6,NI=14,STEPS=600,N=36,E0=70;
+const R=Math.random,cl=(v,a,b)=>v<a?a:v>b?b:v;
+const gauss=()=>{let u=0;for(let i=0;i<6;i++)u+=R();return(u-3)*1.414};
+const ENV={
+ flat:{n:'Flat ground',g:-.01,d:.99,h:(x,z)=>0},
+ hills:{n:'Rolling hills',g:-.01,d:.99,h:(x,z)=>{const r=Math.hypot(x,z);return r<3?0:.6*Math.min(1,(r-3)/4)*Math.sin(x*.55)*Math.sin(z*.55)}},
+ bumps:{n:'Obstacles',g:-.01,d:.99,h:(x,z)=>{const r=Math.hypot(x,z);if(r<3)return 0;const u=((x%6)+6)%6-3,v=((z%6)+6)%6-3;return .9*Math.exp(-(u*u+v*v)/.8)*Math.min(1,(r-3)/2)}},
+ water:{n:'Water',g:0,d:.985,w:1,k:8,h:(x,z)=>0}
+};
+let env='flat',mut=.2,wE=0,wS=0,wC=0,wN=0;
+let jointK=.60,jointR=1.15,minBody=.20,speed=3,pb=2,paused=false;
+
+/* ---------- body geometry: principal frame, anti-collapse repair ---------- */
+function bodyFrame(P){
+ const n=P.length;if(n<2)return null;
+ let cx=0,cy=0,cz=0;for(const p of P){cx+=p.x;cy+=p.y;cz+=p.z}
+ cx/=n;cy/=n;cz/=n;
+ let v1x=1,v1y=0,v1z=0,best=-1;
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+  const dx=P[j].x-P[i].x,dy=P[j].y-P[i].y,dz=P[j].z-P[i].z,d2=dx*dx+dy*dy+dz*dz;
+  if(d2>best){best=d2;const l=Math.sqrt(d2)||1;v1x=dx/l;v1y=dy/l;v1z=dz/l}
+ }
+ let v2x=0,v2y=1,v2z=0,best2=-1;
+ for(const p of P){
+  const wx=p.x-cx,wy=p.y-cy,wz=p.z-cz,d=wx*v1x+wy*v1y+wz*v1z;
+  const px=wx-d*v1x,py=wy-d*v1y,pz=wz-d*v1z,l2=px*px+py*py+pz*pz;
+  if(l2>best2){best2=l2;v2x=px;v2y=py;v2z=pz}
+ }
+ if(best2<1e-10){
+  const ax=Math.abs(v1x),ay=Math.abs(v1y),az=Math.abs(v1z);
+  let ux=0,uy=0,uz=0;if(ax<=ay&&ax<=az)ux=1;else if(ay<=az)uy=1;else uz=1;
+  const d=ux*v1x+uy*v1y+uz*v1z;v2x=ux-d*v1x;v2y=uy-d*v1y;v2z=uz-d*v1z;
+ }
+ const l2=Math.hypot(v2x,v2y,v2z)||1;v2x/=l2;v2y/=l2;v2z/=l2;
+ const v3x=v1y*v2z-v1z*v2y,v3y=v1z*v2x-v1x*v2z,v3z=v1x*v2y-v1y*v2x;
+ let lo1=Infinity,hi1=-Infinity,s2=0,s3=0;
+ for(const p of P){
+  const wx=p.x-cx,wy=p.y-cy,wz=p.z-cz;
+  const a=wx*v1x+wy*v1y+wz*v1z,b=wx*v2x+wy*v2y+wz*v2z,c=wx*v3x+wy*v3y+wz*v3z;
+  if(a<lo1)lo1=a;if(a>hi1)hi1=a;s2+=b*b;s3+=c*c;
+ }
+ const e1=Math.max(1e-4,hi1-lo1),e2=Math.sqrt(s2/n),e3=Math.sqrt(s3/n);
+ return{cx,cy,cz,v1x,v1y,v1z,v2x,v2y,v2z,v3x,v3y,v3z,e1,e2,e3,span:e1,thin:Math.min(e2,e3)/e1};
+}
+function fixShape(P,frac,strength){
+ if(P.length<3||frac<=0)return bodyFrame(P);
+ const f=bodyFrame(P);if(!f)return f;
+ const tgt=Math.max(.08,frac*f.span)*strength;
+ for(let ax=0;ax<2;ax++){
+  const ex=ax?f.e3:f.e2,vx=ax?f.v3x:f.v2x,vy=ax?f.v3y:f.v2y,vz=ax?f.v3z:f.v2z;
+  const goal=Math.max(.08,frac*f.span);
+  if(ex>=goal)continue;
+  if(ex<1e-4){
+   for(let i=0;i<P.length;i++){
+    const sgn=(((i*37)%7)/6-.5)*2,amt=sgn*goal*(strength||1);
+    P[i].x+=vx*amt;P[i].y+=vy*amt;P[i].z+=vz*amt;
+   }
+  }else{
+   const k=(goal/ex-1)*(strength||1);
+   for(const p of P){
+    const w=(p.x-f.cx)*vx+(p.y-f.cy)*vy+(p.z-f.cz)*vz;
+    p.x+=vx*w*k;p.y+=vy*w*k;p.z+=vz*w*k;
+   }
+  }
+ }
+ return bodyFrame(P);
+}
+function shapeOf(P){
+ const f=bodyFrame(P);if(!f)return{thin:0,q:0,span:1};
+ return{thin:f.thin,q:cl(f.thin/(minBody*1.15),0,1),span:f.span};
+}
+
+/* ---------- genome ---------- */
+function rnd(){
+ const n=4+(R()*2|0),nodes=[],edges=[];
+ for(let i=0;i<n;i++){let x=gauss(),y=gauss(),z=gauss();const l=Math.hypot(x,y,z)||1;nodes.push({x:x/l*.7,y:y/l*.7,z:z/l*.7,f:.3+R()*.7})}
+ let o=0;for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)edges.push({a:i,b:j,m:R()<.6?R()*.6:0,o:o++});
+ const g={nodes,edges,
+  jl:nodes.map(()=>.65+R()*.65),jk:nodes.map(()=>.35+R()*.55),
+  eff:.25+R()*.4,w:Array.from({length:NH*NI+MAXE*NH},()=>gauss()*.6)};
+ fixShape(g.nodes,minBody,1);
+ return g;
+}
+const freeO=g=>{const u=new Set(g.edges.map(e=>e.o)),f=[];for(let i=0;i<MAXE;i++)if(!u.has(i))f.push(i);return f.length?f[R()*f.length|0]:-1};
+function addEdge(g,a,b){const o=freeO(g);if(o<0||a===b||g.edges.some(e=>(e.a===a&&e.b===b)||(e.a===b&&e.b===a)))return;g.edges.push({a,b,m:R()<.7?R()*.7:0,o})}
+function addNode(g){
+ const a=R()*g.nodes.length|0,A=g.nodes[a];let x=gauss(),y=gauss(),z=gauss();
+ const l=(Math.hypot(x,y,z)||1)/(.55+R()*.7);
+ g.nodes.push({x:cl(A.x+x/l,-2.4,2.4),y:cl(A.y+y/l,-2.4,2.4),z:cl(A.z+z/l,-2.4,2.4),f:.1+R()*.9});
+ const i=g.nodes.length-1;
+ g.jl.push(cl((g.jl[a]||.9)+gauss()*.15,.35,1.7));
+ g.jk.push(cl((g.jk[a]||.6)+gauss()*.12,.15,1));
+ addEdge(g,i,a);addEdge(g,i,R()*i|0);addEdge(g,i,R()*i|0);
+}
+function delNode(g){
+ const i=R()*g.nodes.length|0;
+ g.edges=g.edges.filter(e=>e.a!==i&&e.b!==i);
+ g.edges.forEach(e=>{if(e.a>i)e.a--;if(e.b>i)e.b--});
+ g.nodes.splice(i,1);g.jl.splice(i,1);g.jk.splice(i,1);
+}
+function ensureBody(g){
+ const n=g.nodes.length;
+ for(let i=0;i<n;i++)if(!g.edges.some(e=>e.a===i||e.b===i))addEdge(g,i,(i+1)%n);
+ const adj=Array.from({length:n},()=>[]);
+ g.edges.forEach(e=>{adj[e.a].push(e.b);adj[e.b].push(e.a)});
+ const seen=new Array(n).fill(false),comps=[];
+ for(let i=0;i<n;i++)if(!seen[i]){
+  const st=[i],comp=[];seen[i]=true;
+  while(st.length){const v=st.pop();comp.push(v);for(const u of adj[v])if(!seen[u]){seen[u]=true;st.push(u)}}
+  comps.push(comp);
+ }
+ for(let c=1;c<comps.length;c++)addEdge(g,comps[0][R()*comps[0].length|0],comps[c][R()*comps[c].length|0]);
+}
+function mutate(g0){
+ const g=JSON.parse(JSON.stringify(g0)),r=mut;
+ g.nodes.forEach((p,i)=>{
+  if(R()<r){p.x=cl(p.x+gauss()*.18,-2.4,2.4);p.y=cl(p.y+gauss()*.18,-2.4,2.4);p.z=cl(p.z+gauss()*.18,-2.4,2.4)}
+  if(R()<r*.5)p.f=cl(p.f+gauss()*.2,.05,1);
+  if(R()<r*.4)g.jl[i]=cl(g.jl[i]+gauss()*.15,.35,1.7);
+  if(R()<r*.4)g.jk[i]=cl(g.jk[i]+gauss()*.12,.15,1);
+ });
+ g.edges.forEach(e=>{if(R()<r)e.m=cl(e.m+gauss()*.2,0,1)});
+ for(let i=0;i<g.w.length;i++)if(R()<r*.35)g.w[i]+=gauss()*.4;
+ if(R()<r*.5&&g.nodes.length<MAXN)addNode(g);
+ if(R()<r*.3&&g.nodes.length>4)delNode(g);
+ if(R()<r*.5&&g.edges.length<MAXE)addEdge(g,R()*g.nodes.length|0,R()*g.nodes.length|0);
+ if(R()<r*.25&&g.edges.length>Math.max(4,g.nodes.length-1))g.edges.splice(R()*g.edges.length|0,1);
+ if(R()<r*.5)g.eff=cl(g.eff+gauss()*.03,.15,.85);
+ ensureBody(g);fixShape(g.nodes,minBody,1);
+ return g;
+}
+function cross(a,b){
+ const g=JSON.parse(JSON.stringify(a));
+ if(!b.nodes.length)return g;
+ const map=a.nodes.map(pa=>{
+  let bi=0,bd=Infinity;
+  b.nodes.forEach((pb,j)=>{const d=(pa.x-pb.x)**2+(pa.y-pb.y)**2+(pa.z-pb.z)**2;if(d<bd){bd=d;bi=j}});
+  return bi;
+ });
+ g.nodes.forEach((p,i)=>{if(R()<.5)p.f=b.nodes[map[i]].f});
+ g.edges.forEach(e=>{if(R()<.6){
+  const ia=map[e.a],ib=map[e.b];
+  const be=b.edges.find(x=>(x.a===ia&&x.b===ib)||(x.a===ib&&x.b===ia));
+  if(be)e.m=be.m;
+ }});
+ for(let i=0;i<g.w.length;i++)if(R()<.5&&b.w[i]!==undefined)g.w[i]=b.w[i];
+ for(let i=0;i<g.nodes.length;i++)if(b.nodes[map[i]]){
+  if(R()<.5&&b.jl[map[i]]!==undefined)g.jl[i]=b.jl[map[i]];
+  if(R()<.5&&b.jk[map[i]]!==undefined)g.jk[i]=b.jk[map[i]];
+ }
+ if(R()<.5)g.eff=b.eff;
+ fixShape(g.nodes,minBody,1);
+ return g;
+}
+/* ---------- physics: position-based soft body with joint limits ---------- */
+function comP(P){let x=0,z=0;for(const p of P){x+=p.x;z+=p.z}return{x:x/P.length,z:z/P.length}}
+const com=s=>comP(s.P);
+function buildJoints(g,pts,L){
+ const inc=Array.from({length:pts.length},()=>[]);
+ g.edges.forEach((e,i)=>{inc[e.a].push([i,e.b]);inc[e.b].push([i,e.a])});
+ const J=[];
+ for(let o=0;o<pts.length;o++){
+  const ns=inc[o].slice().sort((p,q)=>L[p[0]]-L[q[0]]).slice(0,3);
+  for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){
+   const a=ns[i][1],b=ns[j][1];if(a===b)continue;
+   const O=pts[o],A=pts[a],B=pts[b];
+   const ux=A.x-O.x,uy=A.y-O.y,uz=A.z-O.z,vx=B.x-O.x,vy=B.y-O.y,vz=B.z-O.z;
+   const la=Math.hypot(ux,uy,uz),lb=Math.hypot(vx,vy,vz);
+   if(la<1e-4||lb<1e-4)continue;
+   const ang=Math.acos(cl((ux*vx+uy*vy+uz*vz)/(la*lb),-1,1));
+   const lim=cl((g.jl[o]||.9)*jointR,.3,1.9);
+   let lo=Math.max(.16,ang-lim),hi=Math.min(2.70,ang+lim);
+   if(hi<lo+.08)hi=lo+.08;
+   const cosLo=Math.cos(lo),cosHi=Math.cos(hi);
+   const dmin=Math.max(.0001,la*la+lb*lb-2*la*lb*cosLo);
+   const dmax=Math.max(.0002,la*la+lb*lb-2*la*lb*cosHi);
+   J.push(o,a,b,cl((g.jk[o]||.7)*jointK,0,1.2),la,lb,dmin,dmax);
+  }
+ }
+ return J;
+}
+function mk(g,en){
+ const E=ENV[en];
+ const pts=g.nodes.map(p=>({x:p.x,y:p.y,z:p.z,f:p.f}));
+ fixShape(pts,minBody,1);
+ const mn=Math.min(...pts.map(p=>p.y)),y0=E.w?4:.05;
+ const P=pts.map(p=>({x:p.x,y:p.y-mn+y0,z:p.z,px:p.x,py:p.y-mn+y0,pz:p.z,f:p.f,c:0}));
+ const L=g.edges.map(e=>{const a=pts[e.a],b=pts[e.b];return Math.max(.25,Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z))});
+ const c0=comP(P);
+ const s={g,E,P,L,t:0,tick:0,h:new Array(NH).fill(0),o:new Array(MAXE).fill(0),en:0,pool:E0,
+  fat:L.map(()=>1),J:buildJoints(g,pts,L),hSum:0,hN:0,path:0,lcx:c0.x,lcz:c0.z};
+ s.c0=c0;return s;
+}
+function applyJoints(s){
+ const P=s.P,J=s.J;
+ for(let j=0;j<J.length;j+=8){
+  const o=J[j],a=J[j+1],b=J[j+2],k=J[j+3],la0=J[j+4],lb0=J[j+5],dmin0=J[j+6],dmax0=J[j+7];
+  const O=P[o],A=P[a],B=P[b];
+  const ux=A.x-O.x,uy=A.y-O.y,uz=A.z-O.z,vx=B.x-O.x,vy=B.y-O.y,vz=B.z-O.z;
+  const dx=B.x-A.x,dy=B.y-A.y,dz=B.z-A.z;
+  const lu2=ux*ux+uy*uy+uz*uz,lv2=vx*vx+vy*vy+vz*vz,d2=dx*dx+dy*dy+dz*dz;
+  if(d2<1e-9)continue;
+  const sc=(lu2+lv2)/(la0*la0+lb0*lb0);
+  const lo=dmin0*sc,hi=dmax0*sc;
+  if(d2>=lo&&d2<=hi)continue;
+  const d=Math.sqrt(d2),tgt=Math.sqrt(d2<lo?lo:hi);
+  let corr=(d-tgt)/(2*d)*k;
+  corr=cl(corr,-.35,.35);
+  A.x+=dx*corr;A.y+=dy*corr;A.z+=dz*corr;
+  B.x-=dx*corr;B.y-=dy*corr;B.z-=dz*corr;
+ }
+}
+function keepVolume(s){
+ const P=s.P;if(P.length<3)return;
+ const f=bodyFrame(P);if(!f)return;
+ const goal=Math.max(.08,minBody*.8*f.span),str=.5;
+ for(let ax=0;ax<2;ax++){
+  const ex=ax?f.e3:f.e2;
+  if(ex>=goal)continue;
+  const vx=ax?f.v3x:f.v2x,vy=ax?f.v3y:f.v2y,vz=ax?f.v3z:f.v2z;
+  if(ex<1e-4){
+   for(let i=0;i<P.length;i++){
+    const sgn=(((i*37)%7)/6-.5)*2,amt=sgn*goal*str*2;
+    const p=P[i];p.x+=vx*amt;p.y+=vy*amt;p.z+=vz*amt;p.px+=vx*amt;p.py+=vy*amt;p.pz+=vz*amt;
+   }
+  }else{
+   const k=(goal/ex-1)*str;
+   for(const p of P){
+    const w=(p.x-f.cx)*vx+(p.y-f.cy)*vy+(p.z-f.cz)*vz;
+    const ddx=vx*w*k,ddy=vy*w*k,ddz=vz*w*k;
+    p.x+=ddx;p.y+=ddy;p.z+=ddz;p.px+=ddx;p.py+=ddy;p.pz+=ddz;
+   }
+  }
+ }
+}
+function step(s){
+ const{P,g,E,L,J}=s,n=P.length,ed=g.edges;
+ let cx=0,cy=0,cz=0,vx=0,vy=0,vz=0,ct=0;
+ for(const p of P){cx+=p.x;cy+=p.y;cz+=p.z;vx+=p.x-p.px;vy+=p.y-p.py;vz+=p.z-p.pz;ct+=p.c}
+ cx/=n;cy/=n;cz/=n;vx/=n;vy/=n;vz/=n;
+ s.hSum+=cy-E.h(cx,cz);s.hN++;
+ s.path+=Math.hypot(cx-s.lcx,cz-s.lcz);s.lcx=cx;s.lcz=cz;
+ const t=s.t++*.15,inp=[Math.sin(t),Math.cos(t),cl(vx*15,-1,1),cl(vy*15,-1,1),cl(vz*15,-1,1),ct/n,E.w?(cy-5)*.3:cl(cy-E.h(cx,cz)-.7,-1,1),1,...s.h];
+ const w=g.w,o=s.o,nh=[];let k=0;
+ for(let i=0;i<NH;i++){let a=0;for(let j=0;j<NI;j++)a+=w[k++]*inp[j];nh.push(Math.tanh(a))}
+ s.h=nh;
+ const limp=s.pool>0?1:.55;
+ for(let i=0;i<MAXE;i++){let a=0;for(let j=0;j<NH;j++)a+=w[k++]*nh[j];o[i]=Math.tanh(a)*limp}
+ if(E.w)for(const e of ed){const a=P[e.a],b=P[e.b];let tx=b.x-a.x,ty=b.y-a.y,tz=b.z-a.z;const l=Math.sqrt(tx*tx+ty*ty+tz*tz)||1e-6;tx/=l;ty/=l;tz/=l;
+  const mx=(a.x-a.px+b.x-b.px)/2,my=(a.y-a.py+b.y-b.py)/2,mz=(a.z-a.pz+b.z-b.pz)/2,dp=mx*tx+my*ty+mz*tz,
+  qx=mx-dp*tx,qy=my-dp*ty,qz=mz-dp*tz,f=Math.min(.5,Math.hypot(qx,qy,qz)*l*E.k);
+  a.px+=qx*f;a.py+=qy*f;a.pz+=qz*f;b.px+=qx*f;b.py+=qy*f;b.pz+=qz*f}
+ for(const p of P){const dx=(p.x-p.px)*E.d,dy=(p.y-p.py)*E.d,dz=(p.z-p.pz)*E.d;p.px=p.x;p.py=p.y;p.pz=p.z;
+  p.x+=cl(dx,-.6,.6);p.y+=cl(dy,-.6,.6)+E.g;p.z+=cl(dz,-.6,.6);p.c=0}
+ for(let it=0;it<6;it++){
+  for(let i=0;i<ed.length;i++){
+   const e=ed[i],a=P[e.a],b=P[e.b];
+   const l=L[i]*(1+e.m*o[e.o]*.42*(.65+.35*s.fat[i]));
+   const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,d=Math.sqrt(dx*dx+dy*dy+dz*dz)||1e-6,f=(d-l)/d*(e.m<.05?.5:.4);
+   a.x+=dx*f;a.y+=dy*f;a.z+=dz*f;b.x-=dx*f;b.y-=dy*f;b.z-=dz*f;
+  }
+  if(it>=4)applyJoints(s);
+ }
+ for(const p of P){if(E.w){if(p.y<0){p.y=0;p.py=0}else if(p.y>10){p.y=10;p.py=10}}
+  else{const gy=E.h(p.x,p.z);if(p.y<gy){const q=1-p.f*.95;p.y=gy;p.py=gy;p.c=1;p.x=p.px+(p.x-p.px)*q;p.z=p.pz+(p.z-p.pz)*q}}}
+ let use=0;
+ for(let i=0;i<ed.length;i++){const e=ed[i];if(e.m<.05)continue;
+  const a=Math.abs(o[e.o])*e.m;use+=a;
+  s.fat[i]=cl(s.fat[i]+(a>.1?-.0008:.0006),.5,1);
+ }
+ s.en+=use;
+ s.pool=Math.max(0,s.pool-use*(.012/g.eff));
+ if((s.tick++&7)===0)keepVolume(s);
+}
+const dist=s=>{const c=com(s);return Math.hypot(c.x-s.c0.x,c.z-s.c0.z)};
+/* ---------- evolution: multi-objective fitness, novelty, species ---------- */
+let pop=Array.from({length:N},()=>({g:rnd()})),gen=0,hist=[];
+let record={d:0,f:-Infinity,g:null},view={sims:[],next:null,wait:0};
+function muscles(g){return g.edges.filter(e=>e.m>=.05).length}
+const sig=g=>g.nodes.length+'-'+muscles(g);
+function evalPop(){
+ for(const c of pop){
+  const s=mk(c.g,env);
+  for(let i=0;i<STEPS;i++)step(s);
+  const m=com(s),dx=m.x-s.c0.x,dz=m.z-s.c0.z,d=Math.hypot(dx,dz);
+  const e=s.en/STEPS,sh=shapeOf(s.P),span=Math.max(.2,sh.span);
+  const stab=cl((s.hSum/Math.max(1,s.hN))/(.55*span),0,1);
+  const curv=s.path>1e-6?cl(d/s.path,0,1):0;
+  c.d=isFinite(d)?d:0;c.e=isFinite(e)?e:0;c.stab=stab;c.sh=sh;c.pool=s.pool;
+  c.base=c.d*(1+wE*(1/(1+c.e*3))+wS*stab+wS*sh.q)-wC*(c.g.nodes.length+c.g.edges.length);
+  if(sh.thin<minBody*.45)c.base*=.35;
+  c.bd=[stab,c.e,sh.q,curv,sh.thin];
+ }
+ const dims=5,mu=new Array(dims).fill(0),sd=new Array(dims).fill(0);
+ for(const c of pop)for(let k=0;k<dims;k++)mu[k]+=c.bd[k]/N;
+ for(const c of pop)for(let k=0;k<dims;k++)sd[k]+=(c.bd[k]-mu[k])**2/N;
+ for(let k=0;k<dims;k++)sd[k]=Math.sqrt(sd[k])||1;
+ let mx=1e-6;
+ for(const c of pop){
+  const ds=[];
+  for(const o of pop){if(o===c)continue;let d2=0;for(let k=0;k<dims;k++){const q=(c.bd[k]-o.bd[k])/sd[k];d2+=q*q}ds.push(Math.sqrt(d2))}
+  ds.sort((a,b)=>a-b);
+  c.nov=((ds[0]||0)+(ds[1]||0)+(ds[2]||0))/3;
+  if(c.nov>mx)mx=c.nov;
+ }
+ for(const c of pop)c.f=c.base+(wN>0?wN*(c.nov/mx)*6:0);
+ pop.sort((a,b)=>b.f-a.f);
+}
+function nextGen(){
+ evalPop();gen++;const b=pop[0];
+ let fastest=pop[0];
+ for(const c of pop){
+  if(c.d>fastest.d)fastest=c;
+  if(c.d>record.d&&c.sh.thin>minBody*.45)record={d:c.d,f:c.f,g:JSON.parse(JSON.stringify(c.g))};
+ }
+ hist.push([b.f,pop.reduce((s,c)=>s+c.f,0)/N]);
+ view.next=pop.slice().sort((a,b)=>b.d-a.d).slice(0,3).map(c=>c.g);
+ const bestD=Math.max(record.d,fastest.d);
+ $('sg').textContent=gen;
+ $('sd').textContent=bestD.toFixed(1);
+ $('sv').textContent=(bestD/(STEPS/60)).toFixed(1);
+ $('se').textContent=fastest.e.toFixed(2);
+ $('sb').textContent=fastest.g.nodes.length+' · '+muscles(fastest.g);
+ $('sh').textContent=Math.round(fastest.sh.q*100)+'%';
+ drawChart();
+ const sp={};pop.forEach(c=>{const k=sig(c.g);sp[k]=(sp[k]||0)+1});
+ $('ss').textContent=Object.keys(sp).length;
+ const mn=Math.min(...pop.map(c=>c.f));
+ pop.forEach(c=>c.af=wN>0?(c.f-mn+1)/Math.sqrt(sp[sig(c.g)]||1):c.f);
+ const gkey=g=>g.nodes.map(p=>[p.x,p.y,p.z].map(v=>v.toFixed(2)).join(',')).join(';')+'|'+g.edges.length;
+ const seen=new Set(),np=[];
+ const addElite=g=>{const k=gkey(g);if(seen.has(k)||np.length>=5)return;seen.add(k);np.push({g:JSON.parse(JSON.stringify(g))})};
+ pop.slice(0,4).forEach(c=>addElite(c.g));
+ const fast=pop.reduce((a,c)=>c.d>a.d?c:a);addElite(fast.g);
+ if(record.g)addElite(record.g);
+ const pick=()=>{let t=pop[R()*N|0];for(let i=0;i<4;i++){const u=pop[R()*N|0];if(u.af>t.af)t=u}return t};
+ while(np.length<N){
+  if(gen%20===0&&np.length>N-3){np.push({g:rnd()});continue}
+  const q=R();
+  if(gen>12&&q<.18)np.push({g:mutate(cross(pick().g,pick().g))});
+  else if(q<.37){const m=mut;mut=cl(m*3,.05,.7);np.push({g:mutate(pick().g)});mut=m}
+  else if(record.g&&q<.52)np.push({g:mutate(record.g)});
+  else np.push({g:mutate(pick().g)});
+ }
+ pop=np;
+}
+function loop(){if(!paused)nextGen();setTimeout(loop,[400,200,80,20,0][speed-1])}
+/* ---------- 3D drawing ---------- */
+function colors(){const s=getComputedStyle(document.documentElement),v=n=>s.getPropertyValue(n).trim();
+ return{bg:v('--panel'),ink:v('--ink'),mute:v('--mute'),gr:v('--gr'),wt:v('--wt'),mag:v('--mag'),cy:v('--cy'),bone:v('--bone'),line:v('--line')}}
+const cv=$('cv'),ch=$('chart'),T={x:0,y:.8,z:0};
+let yaw=.6,pitch=.5,zoom=1,drag=null;
+function fit(k){const r=k.getBoundingClientRect(),d=devicePixelRatio||1;k.width=Math.max(1,r.width*d);k.height=Math.max(1,r.height*d)}
+function strains(s){
+ const st=new Float32Array(s.P.length),P=s.P,J=s.J;
+ for(let j=0;j<J.length;j+=8){
+  const o=J[j],a=J[j+1],b=J[j+2],la0=J[j+4],lb0=J[j+5],dmin0=J[j+6],dmax0=J[j+7];
+  const O=P[o],A=P[a],B=P[b];
+  const ux=A.x-O.x,uy=A.y-O.y,uz=A.z-O.z,vx=B.x-O.x,vy=B.y-O.y,vz=B.z-O.z;
+  const dx=B.x-A.x,dy=B.y-A.y,dz=B.z-A.z;
+  const lu2=ux*ux+uy*uy+uz*uz,lv2=vx*vx+vy*vy+vz*vz,d2=dx*dx+dy*dy+dz*dz;
+  if(d2<1e-9)continue;
+  const sc=(lu2+lv2)/(la0*la0+lb0*lb0),lo=dmin0*sc,hi=dmax0*sc;
+  if(d2<lo||d2>hi){const m=Math.abs(d2-(d2<lo?lo:hi))/Math.max(lo,hi),v=cl(m*8,0,1);if(v>st[o])st[o]=v}
+ }
+ return st;
+}
+function render(){const c=cv.getContext('2d'),W=cv.width,H=cv.height,E=ENV[env],col=colors(),d=devicePixelRatio||1;
+ const s0=view.sims[0];if(s0){const m=com(s0);T.x+=(m.x-T.x)*.1;T.z+=(m.z-T.z)*.1}T.y=E.w?5:.8;
+ if(!drag)yaw+=.0025;
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),D=(E.w?18:11)/zoom,F=H*1.43;
+ const pr=(x,y,z)=>{x-=T.x;y-=T.y;z-=T.z;const x1=x*cy-z*sy,z1=x*sy+z*cy,y2=y*cp+z1*sp,z2=-y*sp+z1*cp,k=F/Math.max(.5,z2+D);return[W/2+x1*k,H*.55-y2*k,z2,k]};
+ c.fillStyle=E.w?col.wt:col.bg;c.fillRect(0,0,W,H);
+ const gx=Math.round(T.x),gz=Math.round(T.z),RR=14;
+ c.strokeStyle=E.w?col.cy:col.bone;c.globalAlpha=.3;c.lineWidth=d;
+ for(let a=-RR;a<=RR;a++)for(let dir=0;dir<2;dir++){c.beginPath();let on=false;
+  for(let b=-RR*2;b<=RR*2;b++){const v=b/2;if(a*a+v*v>RR*RR){on=false;continue}
+   const x=gx+(dir?a:v),z=gz+(dir?v:a),p=pr(x,E.h(x,z),z);on?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]);on=true}c.stroke()}
+ c.globalAlpha=1;
+ for(let i=view.sims.length-1;i>=0;i--){const s=view.sims[i],al=i?.28:1,items=[],st=strains(s);
+  for(const p of s.P){const q=pr(p.x,E.h(p.x,p.z),p.z),r=q[3]*.13*Math.max(.3,1-(p.y-E.h(p.x,p.z))*.12);
+   c.globalAlpha=al*.3;c.fillStyle=col.ink;c.beginPath();c.ellipse(q[0],q[1],r,r*Math.max(.25,Math.sin(pitch)),0,0,6.283);c.fill()}
+  for(const e of s.g.edges){const A=pr(s.P[e.a].x,s.P[e.a].y,s.P[e.a].z),B=pr(s.P[e.b].x,s.P[e.b].y,s.P[e.b].z);items.push({z:(A[2]+B[2])/2,e,A,B})}
+  for(const p of s.P){const A=pr(p.x,p.y,p.z);items.push({z:A[2]-.05,p,A})}
+  items.sort((a,b)=>b.z-a.z);c.lineCap='round';
+  for(const it of items){if(it.e){const e=it.e,k=(it.A[3]+it.B[3])/2;c.beginPath();c.moveTo(it.A[0],it.A[1]);c.lineTo(it.B[0],it.B[1]);
+    if(e.m<.05){c.strokeStyle=col.bone;c.globalAlpha=al;c.lineWidth=k*.07}
+    else{const v=s.o[e.o];c.strokeStyle=v>0?col.mag:col.cy;c.globalAlpha=al*(.4+.6*Math.min(1,Math.abs(v)));c.lineWidth=k*(.05+e.m*.12)}c.stroke()}
+   else{const idx=s.P.indexOf(it.p);c.globalAlpha=al;c.beginPath();c.arc(it.A[0],it.A[1],it.A[3]*.09,0,6.283);c.fillStyle=`hsl(200 25% ${88-it.p.f*60}%)`;c.fill();
+    c.strokeStyle=st[idx]>.02?`hsl(340 ${70*st[idx]}% 52%)`:col.ink;c.lineWidth=st[idx]>.02?1.8:1.2;c.stroke()}}}
+ c.globalAlpha=1;c.font=`${11*d}px ui-sans-serif,system-ui,sans-serif`;c.fillStyle=col.ink;
+ if(s0){const sec=Math.max(.2,s0.t/60),spd=dist(s0)/sec;
+  c.fillText('champion: '+dist(s0).toFixed(1)+' m   '+spd.toFixed(1)+' m/s   pool '+Math.max(0,s0.pool).toFixed(0)+'/'+E0+(s0.pool<=0?' (tired)':'')+'   '+E.n,10*d,H-10*d)}
+}
+function drawChart(){fit(ch);const c=ch.getContext('2d'),W=ch.width,H=ch.height,col=colors(),d=devicePixelRatio||1;
+ c.clearRect(0,0,W,H);if(hist.length<2)return;
+ let lo=Infinity,hi=-Infinity;for(const h of hist)for(const v of h){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ lo=Math.min(lo,0);const pad=18*d,X=i=>pad+i/(hist.length-1)*(W-pad*1.5),Y=v=>H-pad-(v-lo)/((hi-lo)||1)*(H-pad*1.8);
+ c.strokeStyle=col.line;c.beginPath();c.moveTo(pad,Y(0));c.lineTo(W,Y(0));c.stroke();
+ c.font=`${10*d}px ui-sans-serif,system-ui,sans-serif`;c.fillStyle=col.mute;c.fillText(hi.toFixed(1),2,12*d);c.fillText('mean',W-60*d,H-4*d);
+ [[1,col.gr],[0,col.mag]].forEach(([k,cc])=>{c.beginPath();hist.forEach((h,i)=>i?c.lineTo(X(i),Y(h[k])):c.moveTo(X(i),Y(h[k])));c.strokeStyle=cc;c.lineWidth=2*d;c.stroke()});
+ c.fillStyle=col.mag;c.fillText('best',W-100*d,H-4*d)}
+
+/* ---------- viewer and controls ---------- */
+function seed(){const gs=view.next||[pop[0].g];view.sims=gs.map(g=>mk(g,env));view.wait=0;const m=com(view.sims[0]);T.x=m.x;T.z=m.z}
+function frame(){const s0=view.sims[0];
+ if(!s0||s0.t>=STEPS){if(++view.wait>45&&view.next)seed()}
+ else for(let k=0;k<pb;k++)for(const s of view.sims)if(s.t<STEPS)step(s);
+ render();requestAnimationFrame(frame)}
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'};
+cv.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.008;pitch=cl(pitch+(e.clientY-drag[1])*.006,.05,1.45);drag=[e.clientX,e.clientY]};
+cv.onpointerup=cv.onpointercancel=()=>{drag=null;cv.style.cursor='grab'};
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=cl(zoom*(e.deltaY<0?1.1:.9),.4,3)},{passive:false});
+const eb=$('envs');
+for(const k in ENV){const b=document.createElement('button');b.textContent=ENV[k].n;b.setAttribute('aria-pressed',k===env);
+ b.onclick=()=>{env=k;hist=[];record={d:0,f:-Infinity,g:null};eb.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));if(view.next)seed()};eb.appendChild(b)}
+const bind=(id,fn,fmt)=>{const i=$(id),o=i.nextElementSibling,u=()=>{fn(+i.value);o.textContent=fmt?fmt(+i.value):i.value};i.oninput=u;u()};
+bind('spd',v=>speed=v,v=>['slow','','medium','','max'][v-1]||v+'x');
+bind('pb',v=>pb=v,v=>v+'x');
+bind('mu',v=>mut=v/100,v=>v+'%');
+bind('ec',v=>wE=v/100,v=>(v/100).toFixed(2));
+bind('sw',v=>wS=v/100,v=>(v/100).toFixed(2));
+bind('cp',v=>wC=v/100,v=>(v/100).toFixed(2));
+bind('nv',v=>wN=v/10,v=>(v/10).toFixed(1));
+bind('js',v=>jointK=v/100,v=>v+'%');
+bind('jr',v=>jointR=v/100,v=>v+'%');
+bind('bv',v=>minBody=v/100,v=>v+'%');
+$('pz').onclick=e=>{paused=!paused;e.target.setAttribute('aria-pressed',paused);e.target.textContent=paused?'Resume evolution':'Pause evolution'};
+$('rs').onclick=()=>{pop=Array.from({length:N},()=>({g:rnd()}));gen=0;hist=[];record={d:0,f:-Infinity,g:null};nextGen();seed()};
+addEventListener('resize',()=>{fit(cv);drawChart()});
+fit(cv);nextGen();seed();frame();setTimeout(loop,100);
+
+
+
+
+</script></body></html>
